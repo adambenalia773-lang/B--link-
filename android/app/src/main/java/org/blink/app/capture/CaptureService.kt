@@ -412,7 +412,7 @@ class CaptureService : Service() {
     }
 
     private val rotationHandler = Handler(Looper.getMainLooper())
-    private val rotationTask = Runnable {
+    private val rotationTask: Runnable = Runnable {
         if (stopping.get() || finalized.get()) return@Runnable
         if (recordingEnabled) {
             publishStatus("لا يُطبَّق تدوير الشاشة أثناء تسجيل MP4 لأن الملف لا يقبل تغيير الأبعاد.")

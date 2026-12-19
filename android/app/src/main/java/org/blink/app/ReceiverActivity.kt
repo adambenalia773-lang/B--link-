@@ -45,6 +45,7 @@ import org.blink.app.capture.DecoderStats
 import org.blink.app.capture.H264SurfaceDecoder
 import org.blink.app.capture.AacAudioDecoder
 import org.blink.app.capture.NativeVideoReceiver
+import org.blink.app.capture.RemoteTouchCoordinates
 import org.blink.app.capture.RemoteTouchProtocol
 import java.io.File
 import java.text.SimpleDateFormat
