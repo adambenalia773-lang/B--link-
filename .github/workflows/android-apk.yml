@@ -69,7 +69,7 @@ jobs:
           ./android/scripts/build-libsodium-aar.sh
 
       - name: Set up Gradle 8.7 (required by AGP 8.6.1)
-        uses: gradle/actions/setup-gradle@v4
+        uses: gradle/actions/setup-gradle@v6
         with:
           gradle-version: '8.7'
           cache-provider: basic
