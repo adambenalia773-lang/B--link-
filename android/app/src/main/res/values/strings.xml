@@ -1,0 +1,5 @@
+<resources>
+    <string name="app_name">B-Link Nova</string>
+    <string name="remote_control_accessibility_description">يسمح لـ B-Link Nova بتنفيذ إيماءات اللمس وأوامر النظام من جلسة مقترنة فقط بعد موافقة المستخدم. لا يقرأ B-Link Nova محتوى الشاشة أو نصوص التطبيقات.</string>
+    <string name="tile_label">إرسال شاشة B-Link</string>
+</resources>

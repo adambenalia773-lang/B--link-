@@ -1,0 +1,141 @@
+name: Build B-Link Android APK
+
+on:
+  push:
+    branches: [main, master, develop]
+    tags: ['v*']
+    paths:
+      - 'android/**'
+      - 'core/**'
+      - 'tests/android/**'
+      - '.github/workflows/android-apk.yml'
+  pull_request:
+    paths:
+      - 'android/**'
+      - 'core/**'
+      - 'tests/android/**'
+      - '.github/workflows/android-apk.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: android-apk-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  static-checks:
+    name: Static UI and configuration checks
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Checkout source
+        uses: actions/checkout@v4
+
+      - name: Android configuration and source contracts
+        run: python3 tests/android/android_build_config_test.py
+
+      - name: UI quality (contrast, text size, touch targets, Arabic-only messages)
+        run: python3 tests/android/ui_quality_test.py
+
+  assemble-debug:
+    name: Assemble Android debug APK
+    needs: static-checks
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - name: Checkout source
+        uses: actions/checkout@v4
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@v3
+
+      - name: Install Android SDK and NDK packages
+        run: |
+          sdkmanager "platform-tools" "platforms;android-35" "build-tools;35.0.0" "cmake;3.22.1" "ndk;27.2.12479018"
+
+      - name: Build signed-source libsodium Android AAR
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y autoconf automake libtool make minisign zip
+          export ANDROID_NDK_HOME="$ANDROID_HOME/ndk/27.2.12479018"
+          ./android/scripts/build-libsodium-aar.sh
+
+      - name: Set up Gradle 8.7 (required by AGP 8.6.1)
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.7'
+          cache-provider: basic
+
+      - name: Assemble debug APK
+        run: |
+          set -o pipefail
+          gradle -p android --no-daemon :app:assembleDebug 2>&1 | tee build.log
+
+      - name: Show compile errors in the run summary
+        if: failure()
+        run: |
+          {
+            echo '### Build errors (paste these when asking for a fix)'
+            echo '```'
+            grep -E '^e: |error:|What went wrong|FAILED' -A2 build.log | head -80 || true
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Android lint (informational, never blocks the build)
+        continue-on-error: true
+        run: gradle -p android --no-daemon :app:lintDebug
+
+      - name: Upload APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: B-Link-debug-apk
+          path: android/app/build/outputs/apk/debug/app-debug.apk
+          if-no-files-found: error
+          retention-days: 14
+
+      - name: Upload lint report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: B-Link-lint-report
+          path: android/app/build/reports/lint-results-debug.html
+          if-no-files-found: ignore
+          retention-days: 14
+
+  publish-release:
+    name: Publish tagged GitHub Release
+    needs: assemble-debug
+    if: startsWith(github.ref, 'refs/tags/v')
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    steps:
+      - name: Download built APK
+        uses: actions/download-artifact@v4
+        with:
+          name: B-Link-debug-apk
+          path: release
+
+      - name: Create or update GitHub Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          tag="${GITHUB_REF_NAME}"
+          apk="release/app-debug.apk"
+          release_name="B-Link Nova ${tag}"
+          if gh release view "$tag" >/dev/null 2>&1; then
+            gh release upload "$tag" "$apk" --clobber
+          else
+            gh release create "$tag" "$apk" \
+              --title "$release_name" \
+              --notes "Android debug APK for B-Link Nova ${tag}. Requires Android 8.0+ (API 26+) and Android MediaProjection support."
+          fi

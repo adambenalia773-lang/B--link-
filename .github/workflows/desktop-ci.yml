@@ -1,0 +1,126 @@
+name: B-Link desktop build and live-stream smoke tests
+
+on:
+  push:
+    branches: [main, master, develop]
+    paths:
+      - 'core/**'
+      - 'tools/**'
+      - 'desktop/**'
+      - 'android/app/src/main/java/org/blink/app/RemoteControlAccessibilityService.kt'
+      - 'android/app/src/main/java/org/blink/app/RemoteKeyboardInputMethodService.kt'
+      - 'android/app/src/main/java/org/blink/app/capture/RemoteKeyboardProtocol.kt'
+      - 'tests/unit/h264_stream_reader_test.cpp'
+      - 'tests/e2e/live_video_pipe_test.py'
+      - 'tests/desktop/**'
+      - 'android/app/src/main/res/**'
+      - 'android/app/src/main/AndroidManifest.xml'
+      - '.github/workflows/desktop-ci.yml'
+  pull_request:
+    paths:
+      - 'core/**'
+      - 'tools/**'
+      - 'desktop/**'
+      - 'android/app/src/main/java/org/blink/app/RemoteControlAccessibilityService.kt'
+      - 'android/app/src/main/java/org/blink/app/RemoteKeyboardInputMethodService.kt'
+      - 'android/app/src/main/java/org/blink/app/capture/RemoteKeyboardProtocol.kt'
+      - 'tests/unit/h264_stream_reader_test.cpp'
+      - 'tests/e2e/live_video_pipe_test.py'
+      - 'tests/desktop/**'
+      - 'android/app/src/main/res/**'
+      - 'android/app/src/main/AndroidManifest.xml'
+      - '.github/workflows/desktop-ci.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  linux:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+      - name: Install desktop dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y build-essential cmake libsodium-dev ffmpeg python3-tk
+      - name: Configure and build
+        run: |
+          cmake -S desktop -B desktop/build -DCMAKE_BUILD_TYPE=Release
+          cmake --build desktop/build --parallel 2
+      - name: Test Annex-B stream reader
+        run: |
+          c++ -std=c++17 -Wall -Wextra -Wpedantic tests/unit/h264_stream_reader_test.cpp -o /tmp/h264_stream_reader_test
+          /tmp/h264_stream_reader_test
+      - name: Test encrypted live H.264 loopback
+        env:
+          BLINK_BIN: ${{ github.workspace }}/desktop/build/blink
+        run: python3 tests/e2e/live_video_pipe_test.py
+      - name: Desktop media command and low-latency contract tests
+        run: |
+          python3 tests/desktop/desktop_media_command_test.py
+          python3 tests/desktop/remote_input_protocol_test.py
+          python3 tests/desktop/remote_input_pipe_test.py
+          python3 tests/desktop/remote_input_controller_test.py
+          python3 tests/desktop/viewer_session_test.py
+          python3 tests/desktop/brand_ui_test.py
+          python3 tests/desktop/arabic_layout_test.py
+      - name: Python UI syntax check
+        run: python3 -m py_compile desktop/app.py
+
+  macos:
+    runs-on: macos-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+      - name: Install dependencies
+        run: brew install cmake libsodium ffmpeg
+      - name: Configure and build
+        run: |
+          cmake -S desktop -B desktop/build -DCMAKE_BUILD_TYPE=Release -DCMAKE_PREFIX_PATH="$(brew --prefix libsodium)"
+          cmake --build desktop/build --parallel 2
+      - name: Live stream smoke test
+        env:
+          BLINK_BIN: ${{ github.workspace }}/desktop/build/blink
+        run: python3 tests/e2e/live_video_pipe_test.py
+      - name: Desktop media command and low-latency contract tests
+        run: |
+          python3 tests/desktop/desktop_media_command_test.py
+          python3 tests/desktop/remote_input_protocol_test.py
+          python3 tests/desktop/remote_input_pipe_test.py
+          python3 tests/desktop/remote_input_controller_test.py
+          python3 tests/desktop/viewer_session_test.py
+          python3 tests/desktop/brand_ui_test.py
+          python3 tests/desktop/arabic_layout_test.py
+      - name: Python UI syntax check
+        run: python3 -m py_compile desktop/app.py
+
+  windows:
+    runs-on: windows-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+      - uses: lukka/run-vcpkg@v11
+        with:
+          vcpkgJsonGlob: 'desktop/vcpkg.json'
+      - name: Configure
+        shell: pwsh
+        run: cmake -S desktop -B desktop/build -DCMAKE_TOOLCHAIN_FILE="$env:VCPKG_ROOT/scripts/buildsystems/vcpkg.cmake" -DVCPKG_TARGET_TRIPLET=x64-windows -DCMAKE_BUILD_TYPE=Release
+      - name: Build
+        run: cmake --build desktop/build --config Release --parallel 2
+      - name: Live stream smoke test
+        env:
+          BLINK_BIN: ${{ github.workspace }}/desktop/build/Release/blink.exe
+        run: python tests/e2e/live_video_pipe_test.py
+      - name: Desktop media command and low-latency contract tests
+        run: |
+          python tests/desktop/desktop_media_command_test.py
+          python tests/desktop/remote_input_protocol_test.py
+          python tests/desktop/remote_input_pipe_test.py
+          python tests/desktop/remote_input_controller_test.py
+          python tests/desktop/viewer_session_test.py
+          python tests/desktop/brand_ui_test.py
+          python tests/desktop/arabic_layout_test.py
+      - name: Python UI syntax check
+        run: python -m py_compile desktop/app.py

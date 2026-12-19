@@ -1,0 +1,56 @@
+name: Native security and transport tests
+
+on:
+  push:
+    branches: [main, master, develop]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: native-ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  linux-tests:
+    name: Linux C++ / JNI / H.264 tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    env:
+      RUN_EXTENDED_E2E: '0'
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      - name: Set up Python
+        uses: actions/setup-python@v7
+        with:
+          python-version: '3.13'
+
+      - name: Set up JDK for host JNI tests
+        uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: '21'
+
+      - name: Install native dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y build-essential libsodium-dev ffmpeg
+          python -m pip install --upgrade pip cryptography
+
+      - name: Run full native test suite
+        run: ./build.sh
+
+      - name: Upload test binaries and logs on failure
+        if: failure()
+        uses: actions/upload-artifact@v7
+        with:
+          name: native-ci-diagnostics
+          path: |
+            build/*.log
+            build/*.txt
+          if-no-files-found: ignore
+          retention-days: 7

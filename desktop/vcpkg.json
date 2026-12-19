@@ -1,0 +1,5 @@
+{
+  "name": "blink-desktop-core",
+  "version-string": "0.7.0",
+  "dependencies": ["libsodium"]
+}
