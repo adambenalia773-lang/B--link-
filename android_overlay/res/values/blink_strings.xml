@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="blink_capture_channel">B-Link screen sharing</string>
+    <string name="blink_capture_text">Sharing this screen</string>
+    <string name="blink_a11y_description">Lets the connected device you approved control this phone by touch while you share your screen. Required for remote control.</string>
+</resources>

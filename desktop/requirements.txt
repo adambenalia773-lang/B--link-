@@ -1,5 +1,0 @@
-qrcode[pil]>=7.4,<9
-zeroconf>=0.132,<1
-Pillow>=10,<13
-arabic-reshaper>=3.0,<4
-python-bidi>=0.6,<1
