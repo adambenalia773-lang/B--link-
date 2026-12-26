@@ -1,0 +1,25 @@
+name: blink
+description: B-Link - offline wireless screen sharing (UI shell, milestone 1)
+publish_to: none
+version: 0.1.0+1
+
+environment:
+  sdk: ">=3.3.0 <4.0.0"
+
+dependencies:
+  flutter:
+    sdk: flutter
+  flutter_localizations:
+    sdk: flutter
+  qr_flutter: ^4.1.0
+  cryptography: ^2.7.0
+  shared_preferences: ^2.3.0
+  mobile_scanner: ^5.2.3
+
+dev_dependencies:
+  flutter_test:
+    sdk: flutter
+  flutter_lints: ^5.0.0
+
+flutter:
+  uses-material-design: true

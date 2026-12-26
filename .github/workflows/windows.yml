@@ -1,0 +1,74 @@
+name: Windows portable EXE
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: windows-2022
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - name: Set up Flutter
+        uses: subosito/flutter-action@v2
+        with:
+          flutter-version: '3.32.8'
+          channel: stable
+          cache: true
+
+      - name: Generate Windows project files
+        shell: pwsh
+        run: |
+          $protectedFiles = git ls-files -- lib test pubspec.yaml README.md
+          $protectedHashes = @{}
+          foreach ($file in $protectedFiles) {
+            $protectedHashes[$file] = (Get-FileHash $file -Algorithm SHA256).Hash
+          }
+          flutter create . --platforms=windows --project-name blink --org com.blink
+          foreach ($file in $protectedFiles) {
+            if ((Get-FileHash $file -Algorithm SHA256).Hash -ne $protectedHashes[$file]) {
+              throw "flutter create modified protected project file: $file"
+            }
+          }
+
+      - name: Apply Windows overlay
+        run: python apply_windows.py
+
+      - name: Get Flutter dependencies
+        run: flutter pub get
+
+      - name: Analyze Dart
+        run: flutter analyze --no-fatal-infos --no-fatal-warnings
+
+      - name: Run Flutter tests
+        run: flutter test
+
+      - name: Build Windows release
+        run: flutter build windows --release
+
+      - name: Package portable app
+        shell: pwsh
+        run: |
+          $release = "build/windows/x64/runner/Release"
+          if (!(Test-Path "$release/blink.exe")) {
+            throw "Expected executable not found: $release/blink.exe"
+          }
+          Compress-Archive -Path "$release/*" -DestinationPath "build/blink-windows-x64.zip" -CompressionLevel Optimal -Force
+
+      - name: Upload Windows package
+        uses: actions/upload-artifact@v4
+        with:
+          name: blink-windows-exe
+          path: build/blink-windows-x64.zip
+          if-no-files-found: error

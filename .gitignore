@@ -1,34 +1,16 @@
-# Native build output
-/build/
-*.o
-*.so
-*.a
-
-# Android / Gradle
-/android/.gradle/
-/android/local.properties
-/android/app/build/
-/android/build/
-/android/app/libs/*.aar
-
-# IDE and OS noise
+.dart_tool/
+.flutter-plugins
+.flutter-plugins-dependencies
+.packages
+.pub-cache/
+.pub/
+build/
+android/.gradle/
+android/local.properties
+android/app/build/
+android/build/
+*.iml
 .idea/
 .vscode/
-*.iml
-.DS_Store
-Thumbs.db
-
-# Local logs and captures
 *.log
-*.pcap
-*.pcapng
-*.h264
-capture-*.csv
-
-# Python tooling
-__pycache__/
-*.py[cod]
-
-# Desktop native build and Python environment
-/desktop/build/
-/desktop/venv/
+.DS_Store
