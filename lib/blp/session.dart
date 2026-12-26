@@ -140,11 +140,19 @@ class BlpSession {
     final payload = Uint8List.fromList(List.generate(8, (_) => r.nextInt(256)));
     final sw = Stopwatch()..start();
     await send(msgPing, payload);
-    final res = await receive().timeout(const Duration(seconds: 5));
-    if (res == null || res.$1 != msgPong || !bytesEqual(res.$2, payload)) {
-      throw BlpException('bad pong');
+    final timeout = Stopwatch()..start();
+    const pingTimeout = Duration(seconds: 5);
+    while (true) {
+      final remaining = pingTimeout - timeout.elapsed;
+      if (remaining <= Duration.zero) throw BlpException('ping timeout');
+      final res = await receive().timeout(remaining);
+      if (res == null) throw BlpException('closed during ping');
+      if (res.$1 == msgPing) {
+        await send(msgPong, res.$2);
+        continue;
+      }
+      if (res.$1 == msgPong && bytesEqual(res.$2, payload)) return sw.elapsed;
     }
-    return sw.elapsed;
   }
 
   Future<void> close() async {
