@@ -12,7 +12,8 @@ String toAsciiDigits(String s) => String.fromCharCodes(s.codeUnits.map((c) {
     }));
 
 /// What the receiver shows (QR) and the sender reads (QR or manual entry).
-/// QR format: blink://<host>:<port>?code=<6 digits>&pk=<base64url X25519 key>
+/// QR format: a blink URL with a host, port, six-digit code and optional
+/// base64url X25519 public key.
 /// Manual entry has no key (pk == null); the user then confirms the SAS.
 class ConnectionInfo {
   final String host;

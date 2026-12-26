@@ -14,8 +14,8 @@ class InputEvent {
   const InputEvent(this.kind, this.pointer, this.x, this.y, [this.a = 0]);
 
   @override
-  bool operator ==(Object o) =>
-      o is InputEvent && o.kind == kind && o.pointer == pointer && o.x == x && o.y == y && o.a == a;
+  bool operator ==(Object other) =>
+      other is InputEvent && other.kind == kind && other.pointer == pointer && other.x == x && other.y == y && other.a == a;
   @override
   int get hashCode => Object.hash(kind, pointer, x, y, a);
 }
