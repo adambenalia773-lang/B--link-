@@ -1,7 +1,6 @@
 import 'dart:io' show Platform;
 import 'package:flutter/material.dart';
 import '../strings.dart';
-import '../theme.dart';
 import 'pair_menu.dart';
 import 'settings_screen.dart';
 import 'widgets.dart';

@@ -1,5 +1,4 @@
 import 'dart:async';
-import 'dart:typed_data';
 import 'package:flutter/foundation.dart';
 import 'dart:ui' show Offset, Size;
 import '../blp/controller.dart';

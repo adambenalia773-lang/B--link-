@@ -1,5 +1,4 @@
 import 'dart:async';
-import 'dart:typed_data';
 import 'package:cryptography/cryptography.dart' show SimpleKeyPair;
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
