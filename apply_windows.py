@@ -21,6 +21,8 @@ if 'blink_native.cpp' not in t:
         sys.exit('could not find "flutter_window.cpp" in runner/CMakeLists.txt; add blink_native.cpp by hand')
 if 'mfplat' not in t:
     t += '\ntarget_link_libraries(${BINARY_NAME} PRIVATE mfplat mf mfuuid mfreadwrite wmcodecdspuuid d3d11 dxgi strmiids ole32 propsys)\n'
+if 'flutter_wrapper_plugin' not in t:
+    t += '\ntarget_link_libraries(${BINARY_NAME} PRIVATE flutter_wrapper_plugin)\n'
 cm.write_text(t)
 
 # --- flutter_window.cpp: install after plugins, pump on our message
