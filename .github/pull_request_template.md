@@ -10,6 +10,6 @@
 
 <!-- اذكر حدود CI؛ لا تدّعِ التحقق على جهاز فعلي. -->
 
-## APK
+## Artifacts
 
-<!-- رابط artifact باسم blink-apk من تشغيل GitHub Actions. -->
+<!-- روابط blink-apk و/أو blink-windows-exe من تشغيل GitHub Actions. -->

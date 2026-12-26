@@ -6,6 +6,12 @@ Pushes, pull requests, and manual runs build a debug APK with Flutter 3.29.3 and
 The `blink-apk` artifact is available from the corresponding GitHub Actions run. CI does
 not verify behavior on a physical Android device.
 
+## Windows portable build
+
+Pushes, pull requests, and manual runs build the Windows release on `windows-latest`.
+Download the `blink-windows-exe` ZIP artifact; it contains `blink.exe` and its runtime
+files and is not an installer. CI does not verify behavior on a physical Windows device.
+
 ## Milestone 9 (not compiled or run)
 - Windows encoder tries the GPU first (NVENC / Quick Sync / AMF via async Media Foundation transforms)
   and falls back to the software encoder if it fails to start or stops producing output. Diagnostics
