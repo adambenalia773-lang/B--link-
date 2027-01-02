@@ -9,6 +9,23 @@ B-Link Nova is the refreshed product identity for the B-Link offline-first, encr
 - Publishing a new release requires creating a tag named `vX.Y.Z` on the `main` branch.
 - The APK is a development/debug build, not a Play Store or production-signed release.
 
+## Blink M26 Android app
+
+The newer Flutter package is available as a separate Android app in [`mobile/blink/`](mobile/blink/); it does not replace the existing native app in `android/`. It requires Android 10 (API 29) or later.
+
+To create and build its debug APK with Flutter installed:
+
+```sh
+cd mobile/blink
+flutter create . --platforms=android --project-name blink --org com.blink
+bash ./apply_android.sh
+flutter pub get
+flutter test
+flutter build apk --debug
+```
+
+The APK is written to `mobile/blink/build/app/outputs/flutter-apk/app-debug.apk`. The `Blink M26 Android APK` GitHub Actions workflow runs the same build and uploads a 14-day artifact. This debug APK is for testing, not a Play Store release.
+
 ## Current source metadata and review pass
 
 - Desktop source: `0.9.1-dev`; Android package: `0.9.2-phone-ui-dev` (`versionCode 20`).

@@ -1,0 +1,1 @@
+package android.graphics; public class Path { public float[] first, last; public void moveTo(float x, float y) { first = last = new float[]{x, y}; } public void lineTo(float x, float y) { last = new float[]{x, y}; } }

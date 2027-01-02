@@ -1,0 +1,233 @@
+// One scenario: real protocol + pipelines, fake encoder/decoder, simulated network.
+import 'dart:async';
+import 'dart:collection';
+import 'dart:convert';
+import 'dart:io';
+import 'dart:math';
+import 'dart:typed_data';
+import 'package:flutter/services.dart';
+import 'package:flutter/ui.dart';
+import 'package:blink/blp/controller.dart';
+import 'package:blink/blp/crypto.dart';
+import 'package:blink/blp/file_transfer.dart';
+import 'package:blink/blp/input.dart';
+import 'package:blink/blp/keymap.dart';
+import 'package:blink/blp/listener.dart';
+import 'package:blink/blp/quality.dart';
+import 'package:blink/blp/session.dart';
+import 'package:blink/blp/udp_video.dart' as uv;
+import 'package:blink/connection_info.dart';
+import 'package:blink/native/bridge.dart';
+import 'package:blink/native/sender_pipeline.dart';
+import 'package:blink/native/viewer_pipeline.dart';
+
+final clock = Stopwatch()..start();
+int get us => clock.elapsedMicroseconds;
+Future<void> wait(int ms) => Future.delayed(Duration(milliseconds: ms));
+
+Future<void> main(List<String> args) async {
+  final c = jsonDecode(args[0]) as Map<String, dynamic>;
+  num v(String k, [num d = 0]) => (c[k] as num?) ?? d;
+  final rng = Random(7);
+  var t0 = us;
+  int now() => (us - t0) ~/ 1000;
+  bool during(num at, num ms) => at > 0 && now() >= at && now() < at + ms;
+
+  var fps = 30, kbps = 4000, side = 1280, lastKey = -999999, pausedUntil = 0;
+  var force = true, land = false, rejects = 0, rebuilds = 0, keyReqs = 0, audioOut = 0, audioIn = 0, downAt = 0, maxFingers = 0;
+  final held = <Object?>{};
+  final shown = <int>[], lat = <int>[], touch = <int>[];
+  Timer? enc, aud;
+  void emit(String ch, Object e) => sinks['blink/native/$ch']?.add(e);
+  void format() {
+    final s = (side * 9 ~/ 20) & ~1;
+    emit('events', {'type': 'format', 'w': land ? side : s, 'h': land ? s : side, 'sw': 1080, 'sh': 2400});
+  }
+  void startEnc() {
+    enc?.cancel();
+    force = true;
+    enc = Timer.periodic(Duration(microseconds: 1000000 ~/ fps), (_) {
+      if (now() < pausedUntil) return;
+      final key = force || now() - lastKey >= v('gop', 6) * 1000;
+      if (key) { lastKey = now(); force = false; }
+      final b = Uint8List(9 + kbps * 125 ~/ fps * (key ? 6 : 1));
+      b[0] = key ? 1 : 0;
+      ByteData.sublistView(b).setUint64(1, us);
+      emit('video', b);
+    });
+  }
+
+  nativeHandler = (m, a) async {
+    switch (m) {
+      case 'startCapture' || 'reconfigure':
+        final p = a as Map;
+        side = p['maxSide']; fps = p['fps']; kbps = p['kbps'];
+        if (m == 'reconfigure') { rebuilds++; pausedUntil = now() + 250; }
+        format(); startEnc();
+        return true;
+      case 'setBitrate': kbps = a as int;
+      case 'requestKeyFrame': keyReqs++; force = true;
+      case 'setAudio':
+        aud?.cancel();
+        if (a == true) aud = Timer.periodic(const Duration(microseconds: 21333), (_) {
+          audioOut++;
+          emit('audio', Uint8List(8 + v('akbps', 192).toInt() * 8 ~/ 3));
+        });
+      case 'createDecoder': return 1;
+      case 'configureVideo': await wait(120);
+      case 'feedVideo':
+        if (v('rejectAt') > 0 && now() >= v('rejectAt') && rejects < 3) { rejects++; return false; }
+        shown.add(now());
+        lat.add((us - ((a as Map)['pts'] as int)) ~/ 1000);
+      case 'feedAudio': audioIn++;
+      case 'injectInput':
+        for (var i = 0; i + 4 < (a as List).length; i += 5) {
+          if (a[i] == 0) held.add(a[i + 1]);
+          if (a[i] == 2) held.remove(a[i + 1]);
+          maxFingers = max(maxFingers, held.length);
+        }
+        if (downAt > 0 && (a as List).isNotEmpty && a[0] == 0) { touch.add((us - downAt) ~/ 1000); downAt = 0; }
+        return null;
+    }
+    return m == 'feedVideo' ? true : null;
+  };
+
+  final kp = await newKeyPair();
+  final l = BlpListener(keyPair: kp, code: '123456', port: 0);
+  await l.start();
+
+  // Ordered one-way link: serialisation at the current rate, then delay + jitter.
+  void pipe(Socket from, Socket to, bool video) {
+    to.done.then((_) {}, onError: (_) {}); // the app may drop the link
+    final q = Queue<(int, Uint8List)>();
+    var free = 0, last = 0, busy = false;
+    Future<void> drain() async {
+      busy = true;
+      while (q.isNotEmpty) {
+        final (at, d) = q.removeFirst();
+        if (at > us) await Future<void>.delayed(Duration(microseconds: at - us));
+        to.add(d);
+      }
+      busy = false;
+    }
+    late StreamSubscription<Uint8List> sub;
+    sub = from.listen((d) {
+      var mbps = video ? v('mbps', 20) : 50;
+      if (video && during(v('dipAt'), v('dipMs'))) mbps = v('dipMbps');
+      free = max(free, us);
+      if (during(v('outAt'), v('outMs'))) free = max(free, t0 + (v('outAt') + v('outMs')).toInt() * 1000);
+      free += d.length * 8 ~/ mbps;
+      last = max(last, free + (v('delay', 2) * 1000 + rng.nextDouble() * v('jitter') * 1000).toInt());
+      q.add((last, d));
+      if (!busy) drain();
+      sub.pause();
+      Future<void>.delayed(Duration(microseconds: max(0, free - us)), sub.resume);
+    }, onError: (_) {});
+  }
+
+  final proxy = await ServerSocket.bind('127.0.0.1', 0);
+  proxy.listen((a) async {
+    a.setRawOption(Platform.isLinux ? RawSocketOption.fromInt(1, 8, 65536) : RawSocketOption.fromInt(0xffff, 0x1002, 65536));
+    final b = await Socket.connect('127.0.0.1', l.boundPort);
+    pipe(a, b, true);
+    pipe(b, a, false);
+  });
+  var info = ConnectionInfo('127.0.0.1', proxy.port, '123456', await publicBytes(kp));
+  var extra = '';
+  if (c['qr'] != null) {
+    final r = jsonDecode((await Process.run(c['py'] as String, [c['qr'] as String, info.encode()])).stdout as String);
+    extra = 'QR ${r['ok']}/${r['total']} ${(r['failed'] as List).join(' ')}';
+    info = ConnectionInfo.parse(r['text'] as String)!;
+  }
+  final session = await BlpSession.connect(info);
+  final tx = SessionController(session, onRequest: (_) async => true);
+  var alive = true;
+  unawaited(tx.run().then((_) => alive = false));
+  while (l.controller.value == null) { await wait(20); }
+  final rx = l.controller.value!;
+  await tx.confirmSas();
+  await rx.confirmSas();
+  while (!rx.verified.value || !tx.verified.value) { await wait(20); }
+  final viewer = ViewerPipeline(NativeBridge.instance, rx)..attach();
+  final sender = SenderPipeline(NativeBridge.instance);
+  t0 = us;
+  await sender.startCapture(QualityMode.auto);
+  sender.bind(tx);
+  uv.simLoss = v('loss').toDouble();
+  if (v('udp') == 1) await rx.enableUdp();
+  await rx.request(PermKind.audio);
+  await rx.request(PermKind.control);
+
+  const view = Size(400, 800);
+  Transfer? got;
+  Future<void>? sending;
+  if (v('fileMb') > 0) {
+    final dir = Directory.systemTemp.createTempSync('simf');
+    final f = File('${dir.path}/data.bin')..writeAsBytesSync(Uint8List((v('fileMb') * 1048576).toInt()));
+    final out = FileTransfer(tx, dir), inbox = FileTransfer(rx, Directory('${dir.path}/in'));
+    inbox.ask = (_, __) async => true;
+    sending = out.send(f.path).then((_) => got = out.items.last);
+  }
+  final sec = v('sec', 20).toInt();
+  var rotated = false, rss0 = 0;
+  final keys = KeyMap(stickX: .2, stickY: .7, binds: [Bind(0x0007000D, 'J', .85, .8)])
+    ..aimX = .7
+    ..aimY = .45
+    ..fireX = .88
+    ..fireY = .6;
+  final mapper = KeyMapper(() => keys, () => .45);
+  while (now() < sec * 1000) {
+    if (!rotated && v('rotateAt') > 0 && now() >= v('rotateAt')) {
+      rotated = true; land = true; pausedUntil = now() + 250; force = true; format();
+    }
+    if (rss0 == 0 && now() > 30000) rss0 = ProcessInfo.currentRss;
+    downAt = us;
+    if (v('game') == 2) {
+      viewer.inject(mapper.key(stickKeys[0], true));
+      for (var i = 0; i < 40; i++) {
+        viewer.inject(mapper.look(i == 30 ? .9 : .03, .004)); // includes a hard flick
+        if (i == 10) viewer.inject(mapper.fire(true));
+        if (i == 25) viewer.inject(mapper.fire(false));
+        await wait(10);
+      }
+      viewer.inject(mapper.releaseAll());
+      await wait(100);
+      continue;
+    }
+    if (v('game') == 1) {
+      Future<void> press(int code, bool d) async {
+        viewer.inject(mapper.key(code, d));
+        await wait(90);
+      }
+      await press(stickKeys[0], true);
+      await press(0x0007000D, true); // J while W is held
+      await press(stickKeys[3], true);
+      await press(0x0007000D, false);
+      await press(stickKeys[0], false);
+      await press(stickKeys[3], false);
+      continue;
+    }
+    viewer.pointer(InputKind.down, const Offset(200, 400), view);
+    for (var i = 0; i < 5; i++) {
+      await wait(16);
+      viewer.pointer(InputKind.move, Offset(200 + i * 4, 400), view);
+    }
+    viewer.pointer(InputKind.up, const Offset(216, 400), view);
+    await wait(420);
+  }
+
+  await wait(300);
+  if (sending != null) extra = '$extra ${got == null ? 'file not finished' : '${got!.status} ${(got!.speed / 1048576).toStringAsFixed(2)} MB/s'}'.trim();
+  if (v('game') > 0) extra = '$extra fingers $maxFingers stuck ${held.length}'.trim();
+  if (rss0 > 0) extra = '$extra, memory ${rss0 >> 20}->${ProcessInfo.currentRss >> 20} MB';
+  var worst = 0, freezes = 0, prev = shown.isEmpty ? 0 : shown.first;
+  for (final t in [...shown, sec * 1000]) { worst = max(worst, t - prev); if (t - prev > 500) freezes++; prev = t; }
+  int pct(List<int> x, int p) { if (x.isEmpty) return -1; x.sort(); return x[min(x.length - 1, x.length * p ~/ 100)]; }
+  print('RESULT ${jsonEncode({
+    'fps': (shown.length / sec).round(), 'freezes': freezes, 'worst': worst,
+    'lat': pct(lat, 50), 'lat95': pct(lat, 95), 'touch95': pct(touch, 95),
+    'audio': audioOut == 0 ? 0 : audioIn * 100 ~/ audioOut,
+    'rebuilds': rebuilds, 'keys': keyReqs, 'alive': alive, 'udp': rx.udp.value, 'extra': extra,
+  })}');
+  exit(0);
+}

@@ -1,0 +1,67 @@
+name: Build Blink M26 Android APK
+
+on:
+  push:
+    branches: [main, master, develop, 'build/**']
+    paths:
+      - 'mobile/blink/**'
+      - '.github/workflows/blink-m26-apk.yml'
+  pull_request:
+    paths:
+      - 'mobile/blink/**'
+      - '.github/workflows/blink-m26-apk.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: blink-m26-apk-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    name: Test and assemble Blink M26
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    defaults:
+      run:
+        working-directory: mobile/blink
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v4
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Set up Flutter
+        uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          cache: true
+          cache-key: blink-m26
+
+      - name: Generate Android project
+        run: flutter create . --platforms=android --project-name blink --org com.blink
+
+      - name: Apply Android integration
+        run: bash ./apply_android.sh
+
+      - name: Resolve packages and run tests
+        run: |
+          flutter pub get
+          flutter test
+
+      - name: Build debug APK
+        run: flutter build apk --debug
+
+      - name: Upload debug APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: Blink-M26-debug-apk
+          path: mobile/blink/build/app/outputs/flutter-apk/app-debug.apk
+          if-no-files-found: error
+          retention-days: 14

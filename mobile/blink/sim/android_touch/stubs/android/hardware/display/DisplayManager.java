@@ -1,0 +1,1 @@
+package android.hardware.display; public class DisplayManager { public android.view.Display getDisplay(int i) { return new android.view.Display(); } }

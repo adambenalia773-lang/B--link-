@@ -10,6 +10,14 @@
 /android/app/build/
 /android/build/
 /android/app/libs/*.aar
+/mobile/blink/.dart_tool/
+/mobile/blink/.flutter-plugins
+/mobile/blink/.flutter-plugins-dependencies
+/mobile/blink/android/.gradle/
+/mobile/blink/android/local.properties
+/mobile/blink/android/app/build/
+/mobile/blink/android/build/
+/mobile/blink/build/
 
 # IDE and OS noise
 .idea/

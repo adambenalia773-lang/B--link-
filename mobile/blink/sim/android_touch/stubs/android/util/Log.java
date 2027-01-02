@@ -1,0 +1,1 @@
+package android.util; public class Log { public static int errors; public static int e(String a, String b, Throwable t) { if (errors++ == 0) System.out.println(t); return 0; } }
