@@ -68,7 +68,7 @@ jobs:
 
   build-windows:
     name: Build Blink M26 Windows app
-    runs-on: windows-latest
+    runs-on: windows-2022
     timeout-minutes: 45
     defaults:
       run:
