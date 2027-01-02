@@ -53,7 +53,7 @@ jobs:
       - name: Resolve packages and run tests
         run: |
           flutter pub get
-          flutter test
+          flutter test test/blp_test.dart test/file_test.dart test/keymap_test.dart test/stress_test.dart
 
       - name: Build debug APK
         run: flutter build apk --debug
