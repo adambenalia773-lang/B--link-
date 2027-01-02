@@ -127,6 +127,20 @@ What is NOT verified: all of the above runs only on real devices; none of it has
 
 Needs Android 10+ (API 29): audio capture and the low-latency Wi-Fi lock need it. Connect two phones to the same reachable local network to use the sender/viewer features. Screen sharing and remote input require explicit on-device approval.
 
+## Windows desktop build
+
+On Windows, install Visual Studio 2022 with **Desktop development with C++**, then run from the project directory:
+
+```powershell
+flutter create . --platforms=windows --project-name blink --org com.blink
+python apply_windows.py
+flutter pub get
+flutter test test/blp_test.dart test/file_test.dart test/keymap_test.dart test/stress_test.dart
+flutter build windows --release
+```
+
+The app executable and its required runtime files are in `build/windows/x64/runner/Release/`. Keep these files together; the standalone `.exe` is not sufficient. The Windows GitHub Actions build provides the complete directory in a portable ZIP.
+
 ## Architecture
 - Flutter/Dart: UI, BLP protocol (encrypted TCP), permissions, quality policy, drop/resync logic.
 - Kotlin (android_overlay/kotlin):

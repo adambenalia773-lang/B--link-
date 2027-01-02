@@ -65,3 +65,49 @@ jobs:
           path: mobile/blink/build/app/outputs/flutter-apk/app-debug.apk
           if-no-files-found: error
           retention-days: 14
+
+  build-windows:
+    name: Build Blink M26 Windows app
+    runs-on: windows-latest
+    timeout-minutes: 45
+    defaults:
+      run:
+        working-directory: mobile/blink
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v4
+
+      - name: Set up Flutter
+        uses: subosito/flutter-action@v2
+        with:
+          flutter-version: '3.32.8'
+          cache: true
+          cache-key: blink-m26
+
+      - name: Generate Windows project
+        run: flutter create . --platforms=windows --project-name blink --org com.blink
+
+      - name: Apply Windows integration
+        run: python apply_windows.py
+
+      - name: Resolve packages and run tests
+        run: |
+          flutter pub get
+          flutter test test/blp_test.dart test/file_test.dart test/keymap_test.dart test/stress_test.dart
+
+      - name: Build Windows release
+        run: flutter build windows --release
+
+      - name: Package portable Windows app
+        run: |
+          New-Item -ItemType Directory -Force build | Out-Null
+          Compress-Archive -Path build/windows/x64/runner/Release/* -DestinationPath build/BLink-M26-Windows-x64.zip -Force
+        shell: pwsh
+
+      - name: Upload portable Windows app
+        uses: actions/upload-artifact@v4
+        with:
+          name: BLink-M26-Windows-x64
+          path: mobile/blink/build/BLink-M26-Windows-x64.zip
+          if-no-files-found: error
+          retention-days: 14
