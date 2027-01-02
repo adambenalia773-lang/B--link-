@@ -131,6 +131,7 @@ class CaptureService : Service() {
         try {
             val mpm = getSystemService(MediaProjectionManager::class.java)
             val p = mpm.getMediaProjection(code, data)
+                ?: error("MediaProjection permission was not granted")
             // Required before createVirtualDisplay on Android 14+.
             p.registerCallback(object : MediaProjection.Callback() {
                 override fun onStop() {
